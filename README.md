@@ -9,14 +9,13 @@ USB serial communication is supported on Android with a USB OTG cable. It requir
 ## Serial protocol
 
 - The firmware communicates over USB serial at **9600 baud** (`Serial.begin(9600)`).
-- Send a non-empty array of integers from 1 to 7, for example:
+- Send a `sequence` command with one quoted, comma-separated string containing 1-32 integers from 1 to 7, for example:
 
   ```text
-  [3, 4, 7, 2, 3]
+  sequence "3,4,7,2,3"
   ```
 
-- The firmware accepts up to 32 values and optional spaces or tabs. It starts processing when it receives `]` or a newline.
-- The array is the only data the firmware processes. Metadata such as `id`, `title`, `createdAt`, and `lyrics`, as well as `chords.position`, is ignored.
+- The firmware starts processing when it receives a newline. Each value must be a single digit from 1 to 7; spaces inside the quoted sequence are not accepted.
 - Game progress, sensor results, and invalid-input errors are reported over serial.
 
 ## Game and hardware

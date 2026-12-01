@@ -5,14 +5,20 @@ constexpr int MAX_SEQUENCE_SIZE = 32;
 
 namespace game {
     void init();
-    bool parse(const char *input, int *sequence, int &sequenceSize);
+    void readSerial();
+    bool parseSequence(const char *input, int *sequence, int &sequenceSize);
     void play(const int *sequence, int sequenceSize);
 }
 
 #ifdef GAME_IMPLEMENTATION
 #include <Arduino.h>
+#include <SerialCommands.h>
 
 namespace {
+
+const int SERIAL_COMMAND_BUFFER_SIZE = 80;
+char serialCommandBuffer[SERIAL_COMMAND_BUFFER_SIZE];
+SerialCommands serialCommands(&Serial, serialCommandBuffer, SERIAL_COMMAND_BUFFER_SIZE, "\n", " \t\r");
 
 const int PIEZO_PINS[] = {
     A0, A1, A2, A3, A4, A5
@@ -24,6 +30,14 @@ const int LED_PINS[] = {
 
 const int SENSOR_COUNT = 6;
 const int PIEZO_THRESHOLD = 400;
+
+void handleSequenceCommand(SerialCommands *sender);
+
+void handleUnknownCommand(SerialCommands *sender, const char *) {
+    sender->GetSerial()->println("ERROR: Use sequence \"1,2,...\" with 1-32 numbers from 1 to 7.");
+}
+
+SerialCommand sequenceCommand("sequence", handleSequenceCommand);
 
 void turnOffAllLED() {
     for (int i = 0; i < SENSOR_COUNT; i++) {
@@ -76,6 +90,21 @@ bool waitForPiezo(int number) {
     }
 }
 
+void handleSequenceCommand(SerialCommands *sender) {
+    char *input = sender->Next();
+    char *extraArgument = sender->Next();
+    int sequence[MAX_SEQUENCE_SIZE];
+    int sequenceSize = 0;
+
+    if (input == NULL || extraArgument != NULL || !game::parseSequence(input, sequence, sequenceSize)) {
+        sender->GetSerial()->println("ERROR: Use sequence \"1,2,...\" with 1-32 numbers from 1 to 7.");
+        return;
+    }
+
+    sender->GetSerial()->println("Starting Game...");
+    game::play(sequence, sequenceSize);
+}
+
 }
 
 void game::init() {
@@ -84,22 +113,27 @@ void game::init() {
     }
 
     turnOffAllLED();
+    serialCommands.AddCommand(&sequenceCommand);
+    serialCommands.SetDefaultHandler(handleUnknownCommand);
 }
 
-bool game::parse(const char *input, int *sequence, int &sequenceSize) {
-    const char *cursor = input;
-    sequenceSize = 0;
-
-    while (*cursor == ' ' || *cursor == '\t') {
-        cursor++;
+void game::readSerial() {
+    if (serialCommands.ReadSerial() == SERIAL_COMMANDS_ERROR_BUFFER_FULL) {
+        Serial.println("ERROR: Sequence command is too long.");
     }
+}
 
-    if (*cursor++ != '[') {
+bool game::parseSequence(const char *input, int *sequence, int &sequenceSize) {
+    if (input == NULL) {
+        sequenceSize = 0;
         return false;
     }
 
-    while (*cursor == ' ' || *cursor == '\t') {
-        cursor++;
+    const char *cursor = input;
+    sequenceSize = 0;
+
+    if (*cursor++ != '"') {
+        return false;
     }
 
     while (*cursor >= '1' && *cursor <= '7') {
@@ -109,22 +143,11 @@ bool game::parse(const char *input, int *sequence, int &sequenceSize) {
 
         sequence[sequenceSize++] = *cursor++ - '0';
 
-        while (*cursor == ' ' || *cursor == '\t') {
-            cursor++;
+        if (*cursor == '"') {
+            return cursor[1] == '\0';
         }
 
-        if (*cursor == ',') {
-            cursor++;
-            while (*cursor == ' ' || *cursor == '\t') {
-                cursor++;
-            }
-        } else if (*cursor == ']') {
-            cursor++;
-            while (*cursor == ' ' || *cursor == '\t') {
-                cursor++;
-            }
-            return sequenceSize > 0 && *cursor == '\0';
-        } else {
+        if (*cursor++ != ',') {
             return false;
         }
     }

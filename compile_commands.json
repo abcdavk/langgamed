@@ -150,7 +150,13 @@
         "output": ".pio/build/uno/FrameworkArduino/wiring_shift.c.o"
     },
     {
-        "command": "/home/abcdave/.platformio/packages/toolchain-atmelavr/bin/avr-g++ -o .pio/build/uno/src/main.cpp.o -c -fno-exceptions -fno-threadsafe-statics -fpermissive -std=gnu++11 -mmcu=atmega328p -Os -Wall -ffunction-sections -fdata-sections -flto -DPLATFORMIO=60200 -DARDUINO_AVR_UNO -DF_CPU=16000000L -DARDUINO_ARCH_AVR -DARDUINO=10808 -Iinclude -Isrc -I/home/abcdave/.platformio/packages/framework-arduino-avr/cores/arduino -I/home/abcdave/.platformio/packages/framework-arduino-avr/variants/standard src/main.cpp",
+        "command": "/home/abcdave/.platformio/packages/toolchain-atmelavr/bin/avr-g++ -o .pio/build/uno/lib458/SerialCommands/SerialCommands.cpp.o -c -fno-exceptions -fno-threadsafe-statics -fpermissive -std=gnu++11 -mmcu=atmega328p -Os -Wall -ffunction-sections -fdata-sections -flto -DPLATFORMIO=60200 -DARDUINO_AVR_UNO -DF_CPU=16000000L -DARDUINO_ARCH_AVR -DARDUINO=10808 -I.pio/libdeps/uno/SerialCommands/src -I/home/abcdave/.platformio/packages/framework-arduino-avr/cores/arduino -I/home/abcdave/.platformio/packages/framework-arduino-avr/variants/standard .pio/libdeps/uno/SerialCommands/src/SerialCommands.cpp",
+        "directory": "/home/abcdave/Projects/cpp/arduino_piezo_test",
+        "file": ".pio/libdeps/uno/SerialCommands/src/SerialCommands.cpp",
+        "output": ".pio/build/uno/lib458/SerialCommands/SerialCommands.cpp.o"
+    },
+    {
+        "command": "/home/abcdave/.platformio/packages/toolchain-atmelavr/bin/avr-g++ -o .pio/build/uno/src/main.cpp.o -c -fno-exceptions -fno-threadsafe-statics -fpermissive -std=gnu++11 -mmcu=atmega328p -Os -Wall -ffunction-sections -fdata-sections -flto -DPLATFORMIO=60200 -DARDUINO_AVR_UNO -DF_CPU=16000000L -DARDUINO_ARCH_AVR -DARDUINO=10808 -Iinclude -Isrc -I.pio/libdeps/uno/SerialCommands/src -I/home/abcdave/.platformio/packages/framework-arduino-avr/cores/arduino -I/home/abcdave/.platformio/packages/framework-arduino-avr/variants/standard src/main.cpp",
         "directory": "/home/abcdave/Projects/cpp/arduino_piezo_test",
         "file": "src/main.cpp",
         "output": ".pio/build/uno/src/main.cpp.o"
