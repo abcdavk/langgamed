@@ -214,6 +214,8 @@ bool game::parseSequence(const char *input, int *sequence, int &sequenceSize) {
 }
 
 void game::play(const int *sequence, int sequenceSize) {
+    int errorCount = 0;
+
     for (int i = 0; i < sequenceSize; i++) {
         int number = sequence[i];
 
@@ -227,7 +229,9 @@ void game::play(const int *sequence, int sequenceSize) {
         Serial.println(number == 7 ? 1 : number);
 
         activateLED(number);
-        waitForPiezo(number);
+        if (!waitForPiezo(number)) {
+            errorCount++;
+        }
         turnOffAllLED();
         delay(300);
     }
@@ -235,6 +239,8 @@ void game::play(const int *sequence, int sequenceSize) {
     Serial.println("\n====================");
     Serial.println("    GAME FINISHED");
     Serial.println("====================");
+    Serial.print("ERROR_COUNT:");
+    Serial.println(errorCount);
     turnOffAllLED();
 }
 

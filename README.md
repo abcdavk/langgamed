@@ -20,7 +20,7 @@ USB serial communication is supported on Android with a USB OTG cable. It requir
 - `sequence` replaces the buffered sequence; `seqappend` adds a chunk without clearing it. The combined sequence is limited to 128 values, and an append that exceeds this limit is rejected without changing the buffer.
 - `seqplay` starts the game using all buffered values. The buffer remains available afterward until replaced by another `sequence` command.
 - The firmware starts processing each command when it receives a newline. Each value must be a single digit from 1 to 7; spaces inside the quoted sequence are not accepted.
-- Game progress, sensor results, and invalid-input errors are reported over serial.
+- Game progress, sensor results, and invalid-input errors are reported over serial. After each game, the firmware sends `ERROR_COUNT:<number>` with the number of wrong presses for that game, including `ERROR_COUNT:0` when there were none.
 
 ## Game and hardware
 
