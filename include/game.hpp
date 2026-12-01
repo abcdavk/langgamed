@@ -2,6 +2,7 @@
 #define GAME_HPP
 
 constexpr int MAX_SEQUENCE_SIZE = 32;
+constexpr int MAX_ACCUMULATED_SEQUENCE_SIZE = 128;
 
 namespace game {
     void init();
@@ -19,6 +20,8 @@ namespace {
 const int SERIAL_COMMAND_BUFFER_SIZE = 80;
 char serialCommandBuffer[SERIAL_COMMAND_BUFFER_SIZE];
 SerialCommands serialCommands(&Serial, serialCommandBuffer, SERIAL_COMMAND_BUFFER_SIZE, "\n", " \t\r");
+int accumulatedSequence[MAX_ACCUMULATED_SEQUENCE_SIZE];
+int accumulatedSequenceSize = 0;
 
 const int PIEZO_PINS[] = {
     A0, A1, A2, A3, A4, A5
@@ -32,12 +35,16 @@ const int SENSOR_COUNT = 6;
 const int PIEZO_THRESHOLD = 400;
 
 void handleSequenceCommand(SerialCommands *sender);
+void handleSequenceAppendCommand(SerialCommands *sender);
+void handleSequencePlayCommand(SerialCommands *sender);
 
 void handleUnknownCommand(SerialCommands *sender, const char *) {
-    sender->GetSerial()->println("ERROR: Use sequence \"1,2,...\" with 1-32 numbers from 1 to 7.");
+    sender->GetSerial()->println("ERROR: Use sequence, seqappend, or seqplay.");
 }
 
 SerialCommand sequenceCommand("sequence", handleSequenceCommand);
+SerialCommand sequenceAppendCommand("seqappend", handleSequenceAppendCommand);
+SerialCommand sequencePlayCommand("seqplay", handleSequencePlayCommand);
 
 void turnOffAllLED() {
     for (int i = 0; i < SENSOR_COUNT; i++) {
@@ -90,19 +97,68 @@ bool waitForPiezo(int number) {
     }
 }
 
-void handleSequenceCommand(SerialCommands *sender) {
+bool parseSequenceArgument(SerialCommands *sender, int *sequence, int &sequenceSize) {
     char *input = sender->Next();
     char *extraArgument = sender->Next();
-    int sequence[MAX_SEQUENCE_SIZE];
-    int sequenceSize = 0;
 
     if (input == NULL || extraArgument != NULL || !game::parseSequence(input, sequence, sequenceSize)) {
-        sender->GetSerial()->println("ERROR: Use sequence \"1,2,...\" with 1-32 numbers from 1 to 7.");
+        sender->GetSerial()->println("ERROR: Expected a quoted chunk of 1-32 numbers from 1 to 7.");
+        return false;
+    }
+
+    return true;
+}
+
+void handleSequenceCommand(SerialCommands *sender) {
+    int sequence[MAX_SEQUENCE_SIZE];
+    int sequenceSize = 0;
+    if (!parseSequenceArgument(sender, sequence, sequenceSize)) {
+        return;
+    }
+
+    for (int i = 0; i < sequenceSize; i++) {
+        accumulatedSequence[i] = sequence[i];
+    }
+    accumulatedSequenceSize = sequenceSize;
+    sender->GetSerial()->print("Sequence replaced. Values: ");
+    sender->GetSerial()->println(accumulatedSequenceSize);
+}
+
+void handleSequenceAppendCommand(SerialCommands *sender) {
+    int sequence[MAX_SEQUENCE_SIZE];
+    int sequenceSize = 0;
+    if (!parseSequenceArgument(sender, sequence, sequenceSize)) {
+        return;
+    }
+
+    if (accumulatedSequenceSize + sequenceSize > MAX_ACCUMULATED_SEQUENCE_SIZE) {
+        sender->GetSerial()->print("ERROR: Maximum accumulated sequence length is ");
+        sender->GetSerial()->print(MAX_ACCUMULATED_SEQUENCE_SIZE);
+        sender->GetSerial()->println(".");
+        return;
+    }
+
+    for (int i = 0; i < sequenceSize; i++) {
+        accumulatedSequence[accumulatedSequenceSize + i] = sequence[i];
+    }
+    accumulatedSequenceSize += sequenceSize;
+    sender->GetSerial()->print("Sequence appended. Total values: ");
+    sender->GetSerial()->println(accumulatedSequenceSize);
+}
+
+void handleSequencePlayCommand(SerialCommands *sender) {
+    if (sender->Next() != NULL) {
+        sender->GetSerial()->println("ERROR: seqplay does not take arguments.");
+        return;
+    }
+
+    if (accumulatedSequenceSize == 0) {
+        sender->GetSerial()->println("ERROR: No sequence loaded. Use sequence or seqappend first.");
         return;
     }
 
     sender->GetSerial()->println("Starting Game...");
-    game::play(sequence, sequenceSize);
+    game::play(accumulatedSequence, accumulatedSequenceSize);
 }
 
 }
@@ -114,6 +170,8 @@ void game::init() {
 
     turnOffAllLED();
     serialCommands.AddCommand(&sequenceCommand);
+    serialCommands.AddCommand(&sequenceAppendCommand);
+    serialCommands.AddCommand(&sequencePlayCommand);
     serialCommands.SetDefaultHandler(handleUnknownCommand);
 }
 

@@ -9,13 +9,17 @@ USB serial communication is supported on Android with a USB OTG cable. It requir
 ## Serial protocol
 
 - The firmware communicates over USB serial at **9600 baud** (`Serial.begin(9600)`).
-- Send a `sequence` command with one quoted, comma-separated string containing 1-32 integers from 1 to 7, for example:
+- Send sequence values in quoted, comma-separated chunks of 1-32 integers from 1 to 7:
 
   ```text
   sequence "3,4,7,2,3"
+  seqappend "1,6,2"
+  seqplay
   ```
 
-- The firmware starts processing when it receives a newline. Each value must be a single digit from 1 to 7; spaces inside the quoted sequence are not accepted.
+- `sequence` replaces the buffered sequence; `seqappend` adds a chunk without clearing it. The combined sequence is limited to 128 values, and an append that exceeds this limit is rejected without changing the buffer.
+- `seqplay` starts the game using all buffered values. The buffer remains available afterward until replaced by another `sequence` command.
+- The firmware starts processing each command when it receives a newline. Each value must be a single digit from 1 to 7; spaces inside the quoted sequence are not accepted.
 - Game progress, sensor results, and invalid-input errors are reported over serial.
 
 ## Game and hardware
