@@ -28,15 +28,18 @@ const int PIEZO_PINS[] = {
 };
 
 const int LED_PINS[] = {
-    7, 6, 5, 4, 3, 2
+    2, 3, 4, 5, 6, 7
 };
 
 const int SENSOR_COUNT = 6;
 const int PIEZO_THRESHOLD = 400;
-
-#ifdef GAME_DEBUG_PIEZO
-bool piezoDebugActive[SENSOR_COUNT] = {};
-#endif
+const unsigned long PIEZO_COOLDOWN_MS = 50;
+const unsigned long PIEZO_RELEASE_STABLE_MS = 50;
+bool piezoCoolingDown[SENSOR_COUNT] = {};
+bool piezoQuietTracking[SENSOR_COUNT] = {};
+bool piezoBlockedReported[SENSOR_COUNT] = {};
+unsigned long piezoLastTriggeredAt[SENSOR_COUNT] = {};
+unsigned long piezoQuietSince[SENSOR_COUNT] = {};
 
 void handleSequenceCommand(SerialCommands *sender);
 void handleSequenceAppendCommand(SerialCommands *sender);
@@ -63,33 +66,73 @@ void activateLED(int number) {
     digitalWrite(LED_PINS[ledIndex], HIGH);
 }
 
-void blinkAllLED(int times) {
-    for (int i = 0; i < times; i++) {
-        for (int j = 0; j < SENSOR_COUNT; j++) {
-            digitalWrite(LED_PINS[j], HIGH);
-        }
+void updatePiezoCooldown(int index, int sensorValue, unsigned long now) {
+    if (!piezoCoolingDown[index]) {
+        return;
+    }
 
-        delay(250);
-        turnOffAllLED();
-        delay(250);
+    if (sensorValue > PIEZO_THRESHOLD) {
+        piezoQuietTracking[index] = false;
+        return;
+    }
+
+    if (!piezoQuietTracking[index]) {
+        piezoQuietTracking[index] = true;
+        piezoQuietSince[index] = now;
+    }
+
+    if (now - piezoLastTriggeredAt[index] >= PIEZO_COOLDOWN_MS &&
+        now - piezoQuietSince[index] >= PIEZO_RELEASE_STABLE_MS) {
+        piezoCoolingDown[index] = false;
+        piezoQuietTracking[index] = false;
     }
 }
+
+void startPiezoCooldown(int index, unsigned long now) {
+    piezoCoolingDown[index] = true;
+    piezoQuietTracking[index] = false;
+    piezoLastTriggeredAt[index] = now;
+}
+
+#if defined(GAME_DEBUG) || defined(GAME_DEBUG_PIEZO)
+void printPiezoDebug(const char *status, int index, int sensorValue) {
+#ifdef GAME_DEBUG_PIEZO
+    Serial.print("[DEBUG_PIEZO] ");
+#else
+    Serial.print("[DEBUG] ");
+#endif
+    Serial.print("[");
+    Serial.print(status);
+    Serial.print("] Piezo ");
+    Serial.print(index + 1);
+    Serial.print(" reading: ");
+    Serial.println(sensorValue);
+}
+#endif
 
 #ifdef GAME_DEBUG_PIEZO
 void updatePiezoDebug() {
     for (int i = 0; i < SENSOR_COUNT; i++) {
         int sensorValue = analogRead(PIEZO_PINS[i]);
         bool vibrating = sensorValue > PIEZO_THRESHOLD;
+        unsigned long now = millis();
         digitalWrite(LED_PINS[i], vibrating ? HIGH : LOW);
 
-        if (vibrating && !piezoDebugActive[i]) {
-            Serial.print("[DEBUG_PIEZO] Piezo ");
-            Serial.print(i + 1);
-            Serial.print(" reading: ");
-            Serial.println(sensorValue);
+        if (piezoCoolingDown[i]) {
+            if (vibrating && !piezoBlockedReported[i]) {
+                printPiezoDebug("blocked", i, sensorValue);
+                piezoBlockedReported[i] = true;
+            } else if (!vibrating) {
+                piezoBlockedReported[i] = false;
+            }
+            updatePiezoCooldown(i, sensorValue, now);
+        } else if (vibrating) {
+            startPiezoCooldown(i, now);
+            piezoBlockedReported[i] = false;
+            printPiezoDebug("verified", i, sensorValue);
+        } else {
+            piezoBlockedReported[i] = false;
         }
-
-        piezoDebugActive[i] = vibrating;
     }
 
     delay(5);
@@ -130,26 +173,47 @@ bool waitForPiezo(int number) {
 #ifdef GAME_DEBUG
         int sensorValues[SENSOR_COUNT];
 #endif
+        bool triggeredThisScan[SENSOR_COUNT] = {};
         for (int i = 0; i < SENSOR_COUNT; i++) {
             int sensorValue = analogRead(PIEZO_PINS[i]);
+            unsigned long now = millis();
 #ifdef GAME_DEBUG
             sensorValues[i] = sensorValue;
 #endif
 
-            if (sensorValue > PIEZO_THRESHOLD) {
-#ifdef GAME_DEBUG
-                Serial.print("[DEBUG] Piezo ");
-                Serial.print(i + 1);
-                Serial.print(" reading: ");
-                Serial.println(sensorValue);
-#endif
-                if (i == expectedIndex) {
-                    Serial.println("CORRECT!");
-                    return true;
+            if (piezoCoolingDown[i]) {
+#if defined(GAME_DEBUG) || defined(GAME_DEBUG_PIEZO)
+                if (sensorValue > PIEZO_THRESHOLD && !piezoBlockedReported[i]) {
+                    printPiezoDebug("blocked", i, sensorValue);
+                    piezoBlockedReported[i] = true;
+                } else if (sensorValue <= PIEZO_THRESHOLD) {
+                    piezoBlockedReported[i] = false;
                 }
+#endif
+                updatePiezoCooldown(i, sensorValue, now);
+                continue;
+            }
 
+            if (sensorValue > PIEZO_THRESHOLD) {
+                startPiezoCooldown(i, now);
+                piezoBlockedReported[i] = false;
+                triggeredThisScan[i] = true;
+#if defined(GAME_DEBUG) || defined(GAME_DEBUG_PIEZO)
+                printPiezoDebug("verified", i, sensorValue);
+#endif
+            } else {
+                piezoBlockedReported[i] = false;
+            }
+        }
+
+        if (triggeredThisScan[expectedIndex]) {
+            Serial.println("CORRECT!");
+            return true;
+        }
+
+        for (int i = 0; i < SENSOR_COUNT; i++) {
+            if (triggeredThisScan[i]) {
                 Serial.println("WRONG!");
-                blinkAllLED(2);
                 return false;
             }
         }
@@ -170,6 +234,16 @@ bool waitForPiezo(int number) {
         }
 #endif
 
+        delay(5);
+    }
+}
+
+void cooldownPiezo() {
+    for (int elapsed = 0; elapsed < 300; elapsed += 5) {
+        for (int i = 0; i < SENSOR_COUNT; i++) {
+            int sensorValue = analogRead(PIEZO_PINS[i]);
+            updatePiezoCooldown(i, sensorValue, millis());
+        }
         delay(5);
     }
 }
@@ -317,11 +391,13 @@ void game::play(const int *sequence, int sequenceSize) {
         Serial.println(number == 7 ? 1 : number);
 
         activateLED(number);
-        if (!waitForPiezo(number)) {
-            errorCount++;
-        }
+        bool correct = waitForPiezo(number);
         turnOffAllLED();
-        delay(300);
+        if (!correct) {
+            errorCount++;
+        } else {
+            cooldownPiezo();
+        }
     }
 
     Serial.println("\n====================");
