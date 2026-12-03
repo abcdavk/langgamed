@@ -44,3 +44,10 @@ The project is configured for the Arduino Uno with PlatformIO.
 pio run
 pio run --target upload
 ```
+
+To build or upload with sensor diagnostics enabled, use the `uno-debug` environment. Debug output includes sensor readings every 500 ms while waiting for a press (when the serial output buffer has room), plus readings that cross the piezo threshold.
+
+```sh
+pio run -e uno-debug
+pio run -e uno-debug --target upload
+```

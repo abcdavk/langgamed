@@ -73,15 +73,30 @@ void blinkAllLED(int times) {
 
 bool waitForPiezo(int number) {
     int expectedIndex = (number - 1) % SENSOR_COUNT;
+#ifdef GAME_DEBUG
+    unsigned long lastDebugAt = millis();
+#endif
 
     Serial.print("Waiting for Piezo ");
     Serial.println(expectedIndex + 1);
 
     while (true) {
+#ifdef GAME_DEBUG
+        int sensorValues[SENSOR_COUNT];
+#endif
         for (int i = 0; i < SENSOR_COUNT; i++) {
             int sensorValue = analogRead(PIEZO_PINS[i]);
+#ifdef GAME_DEBUG
+            sensorValues[i] = sensorValue;
+#endif
 
             if (sensorValue > PIEZO_THRESHOLD) {
+#ifdef GAME_DEBUG
+                Serial.print("[DEBUG] Piezo ");
+                Serial.print(i + 1);
+                Serial.print(" reading: ");
+                Serial.println(sensorValue);
+#endif
                 if (i == expectedIndex) {
                     Serial.println("CORRECT!");
                     return true;
@@ -92,6 +107,22 @@ bool waitForPiezo(int number) {
                 return false;
             }
         }
+
+#ifdef GAME_DEBUG
+        if (millis() - lastDebugAt >= 500) {
+            if (Serial.availableForWrite() >= 51) {
+                Serial.print("D");
+                for (int i = 0; i < SENSOR_COUNT; i++) {
+                    Serial.print(" A");
+                    Serial.print(i);
+                    Serial.print("=");
+                    Serial.print(sensorValues[i]);
+                }
+                Serial.println();
+            }
+            lastDebugAt = millis();
+        }
+#endif
 
         delay(5);
     }
@@ -169,6 +200,11 @@ void game::init() {
     }
 
     turnOffAllLED();
+#ifdef GAME_DEBUG
+    Serial.println("[DEBUG] GAME_DEBUG enabled.");
+    Serial.print("[DEBUG] Piezo threshold: ");
+    Serial.println(PIEZO_THRESHOLD);
+#endif
     serialCommands.AddCommand(&sequenceCommand);
     serialCommands.AddCommand(&sequenceAppendCommand);
     serialCommands.AddCommand(&sequencePlayCommand);
