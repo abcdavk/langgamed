@@ -34,6 +34,10 @@ const int LED_PINS[] = {
 const int SENSOR_COUNT = 6;
 const int PIEZO_THRESHOLD = 400;
 
+#ifdef GAME_DEBUG_PIEZO
+bool piezoDebugActive[SENSOR_COUNT] = {};
+#endif
+
 void handleSequenceCommand(SerialCommands *sender);
 void handleSequenceAppendCommand(SerialCommands *sender);
 void handleSequencePlayCommand(SerialCommands *sender);
@@ -70,6 +74,48 @@ void blinkAllLED(int times) {
         delay(250);
     }
 }
+
+#ifdef GAME_DEBUG_PIEZO
+void updatePiezoDebug() {
+    for (int i = 0; i < SENSOR_COUNT; i++) {
+        int sensorValue = analogRead(PIEZO_PINS[i]);
+        bool vibrating = sensorValue > PIEZO_THRESHOLD;
+        digitalWrite(LED_PINS[i], vibrating ? HIGH : LOW);
+
+        if (vibrating && !piezoDebugActive[i]) {
+            Serial.print("[DEBUG_PIEZO] Piezo ");
+            Serial.print(i + 1);
+            Serial.print(" reading: ");
+            Serial.println(sensorValue);
+        }
+
+        piezoDebugActive[i] = vibrating;
+    }
+
+    delay(5);
+}
+#endif
+
+#ifdef GAME_DEBUG_LED
+void updateLedDebug() {
+    static unsigned long lastLedDebugAt = 0;
+    static int ledIndex = SENSOR_COUNT - 1;
+    unsigned long now = millis();
+
+    if (now - lastLedDebugAt < 500) {
+        return;
+    }
+
+    lastLedDebugAt = now;
+    turnOffAllLED();
+    ledIndex = (ledIndex + 1) % SENSOR_COUNT;
+    digitalWrite(LED_PINS[ledIndex], HIGH);
+
+    Serial.print("[DEBUG_LED] LED ");
+    Serial.print(ledIndex + 1);
+    Serial.println(" ON");
+}
+#endif
 
 bool waitForPiezo(int number) {
     int expectedIndex = (number - 1) % SENSOR_COUNT;
@@ -215,6 +261,12 @@ void game::readSerial() {
     if (serialCommands.ReadSerial() == SERIAL_COMMANDS_ERROR_BUFFER_FULL) {
         Serial.println("ERROR: Sequence command is too long.");
     }
+
+#ifdef GAME_DEBUG_PIEZO
+    updatePiezoDebug();
+#elif defined(GAME_DEBUG_LED)
+    updateLedDebug();
+#endif
 }
 
 bool game::parseSequence(const char *input, int *sequence, int &sequenceSize) {

@@ -51,3 +51,17 @@ To build or upload with sensor diagnostics enabled, use the `uno-debug` environm
 pio run -e uno-debug
 pio run -e uno-debug --target upload
 ```
+
+Use `uno-debug-piezo` to monitor piezo vibrations. When a sensor reading crosses the threshold, its sensor number and reading are printed, and its corresponding LED stays on while the reading remains above the threshold.
+
+```sh
+pio run -e uno-debug-piezo
+pio run -e uno-debug-piezo --target upload
+```
+
+Use `uno-debug-led` to cycle through the LEDs, lighting each one for 500 ms and reporting the active LED over serial.
+
+```sh
+pio run -e uno-debug-led
+pio run -e uno-debug-led --target upload
+```
